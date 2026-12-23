@@ -4,7 +4,9 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
+import android.os.SystemClock;
 import android.text.InputType;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -165,12 +167,36 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
         }
     }
 
-    @Override public void enter() {
+    private static boolean multiLine(EditorInfo info) {
+        return info != null && (info.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+                && (info.inputType & (InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE)) != 0;
+    }
+
+    @Override public void enter(boolean lineBreak) {
         typedLetter = false;
         InputConnection ic = getCurrentInputConnection();
-        int action = action(getCurrentInputEditorInfo());
-        if (action == EditorInfo.IME_ACTION_NONE) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
-        else if (ic != null) ic.performEditorAction(action);
+        if (ic == null) return;
+        EditorInfo info = getCurrentInputEditorInfo();
+        int action = action(info);
+        if (action != EditorInfo.IME_ACTION_NONE) {
+            // Shift+Enter is the line break that web chats understand as well.
+            if (lineBreak && multiLine(info)) shiftEnter(ic);
+            else ic.performEditorAction(action);
+        } else if (multiLine(info)) {
+            // Chat apps can treat an Enter key event as send, but typed text is always a line break.
+            if (lineBreak) shiftEnter(ic);
+            else ic.commitText("\n", 1);
+        } else {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+        }
+    }
+
+    private static void shiftEnter(InputConnection ic) {
+        long now = SystemClock.uptimeMillis();
+        for (int act : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
+            ic.sendKeyEvent(new KeyEvent(now, now, act, KeyEvent.KEYCODE_ENTER, 0,
+                    KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE));
     }
 
     @Override public void moveCursor(int steps, boolean first) {

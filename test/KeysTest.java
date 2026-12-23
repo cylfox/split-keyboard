@@ -14,7 +14,7 @@ public final class KeysTest implements Keys.Editor, Keys.Ui {
 
     public void type(String s) { out.append(s); }
     public void backspace() { out.append('<'); }
-    public void enter() { out.append('\n'); }
+    public void enter(boolean lineBreak) { out.append(lineBreak ? "BR" : "\n"); }
     public void moveCursor(int steps, boolean first) { out.append(first ? "[" : "").append(steps).append(']'); }
     public void pickKeyboard() { out.append("PICK"); }
     public void openSettings() { out.append("SET"); }
@@ -124,6 +124,13 @@ public final class KeysTest implements Keys.Editor, Keys.Ui {
         k.keys.cancelAll();
         k.tap("b").is("b");
         t().down(0, "enter").move(0, 0, -200).up(0).tap("enter").is("\n");
+        // Enter: shift or a hold asks for a line break, an automatic capital does not.
+        t().tap("shift").tap("enter").tap("a").is("BRa");
+        t().down(0, "shift").down(1, "enter").up(1).up(0).tap("a").is("BRa");
+        t().down(0, "enter").wait(600).up(0).is("BR");
+        k = t();
+        k.keys.autoShift(true);
+        k.tap("enter").is("\n");
         k = t().down(0, "1").down(1, "9");
         k.keys.dropAllButLetters();
         k.keys.newField();

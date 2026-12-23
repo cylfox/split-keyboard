@@ -17,7 +17,7 @@ final class Prefs {
             case HEIGHT: return 86;
             case BOTTOM: return 3;
             case OPACITY: return 73;
-            case VIBRATION: return 50;
+            case VIBRATION: return 20;
             default: return 0;
         }
     }

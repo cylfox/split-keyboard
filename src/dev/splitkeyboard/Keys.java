@@ -16,7 +16,7 @@ final class Keys {
     interface Editor {
         void type(String s);
         void backspace();
-        void enter();
+        void enter(boolean lineBreak);
         void moveCursor(int steps, boolean first);
         void pickKeyboard();
         void openSettings();
@@ -156,7 +156,7 @@ final class Keys {
         add(to, 0, 4, 1.25f, 1, EMOJI, "");
         addChars(to, 0, 4, 2.25f, ",");
         add(to, 0, 4, 3.25f, 2.25f, SPACE, "");
-        add(to, 1, 4, 0, 3, SPACE, "");
+        add(to, 1, 4, 0.75f, 2.25f, SPACE, "");
         addChars(to, 1, 4, 3, ".");
         add(to, 1, 4, 4, 1.5f, ENTER, "");
     }
@@ -303,7 +303,7 @@ final class Keys {
             case SHIFT: held = true; used = false; break;
             case DEL: editor.backspace(); ui.timer(p, t + HOLD_DEL); break;
             case SYM: turn(p, P_SYM); ui.timer(p, t + HOLD_PAGE); break;
-            case EMOJI: ui.timer(p, t + HOLD_PAGE); break;
+            case EMOJI: case ENTER: ui.timer(p, t + HOLD_PAGE); break;
             case SYM2: turn(p, page == P_SYM ? P_SYM2 : P_SYM); break;
             case ABC: turn(p, P_LETTERS); break;
             case TAB: emojiTab = k.arg; emojiPage = 0; turn(p, P_EMOJI); break;
@@ -413,8 +413,18 @@ final class Keys {
             p.done = true;
             if (p.code == EMOJI) editor.pickKeyboard();
             else editor.openSettings();
+        } else if (p.lit && p.code == ENTER) {
+            p.done = true;
+            enter(true);
         }
         ui.changed();
+    }
+
+    private void enter(boolean lineBreak) {
+        editor.enter(lineBreak);
+        manual = false;
+        lastTap = 0;
+        if (!held && shift == 1) shift = 0;
     }
 
     private void finish(Press p, long t) {
@@ -442,7 +452,10 @@ final class Keys {
                 manual = !used;
                 lastTap = used ? 0 : t;
                 break;
-            case ENTER: if (p.lit) editor.enter(); break;
+            case ENTER:
+                // An automatic capital is not a shift the user asked for.
+                if (p.lit) enter(page == P_LETTERS && (held || (shift == 1 && manual)));
+                break;
             case EMOJI:
                 if (p.lit) turn(p, P_EMOJI);
                 p.lit = false;  // another key is under the thumb now

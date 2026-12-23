@@ -77,8 +77,9 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.reset).setOnClickListener(v -> reset());
         orderFocus();
 
-        toggle(R.id.lift, Prefs.LIFT);
-        toggle(R.id.autocap, Prefs.AUTOCAP);
+        toggle(R.id.vibrate, Prefs.VIBRATE, true);
+        toggle(R.id.lift, Prefs.LIFT, false);
+        toggle(R.id.autocap, Prefs.AUTOCAP, false);
         ViewGroup tips = findViewById(R.id.tip_grid);
         for (int[] t : TIPS) {
             View tip = getLayoutInflater().inflate(R.layout.tip, tips, false);
@@ -276,12 +277,12 @@ public class SettingsActivity extends Activity {
             order[i].setNextFocusUpId(order[i - 1].getId());
         }
         findViewById(R.id.open).setNextFocusDownId(seeks[0].getId());
-        findViewById(R.id.lift).setNextFocusUpId(R.id.field);
+        findViewById(R.id.vibrate).setNextFocusUpId(R.id.field);
     }
 
-    private void toggle(int id, String key) {
+    private void toggle(int id, String key, boolean def) {
         Switch s = findViewById(id);
-        s.setChecked(prefs.getBoolean(key, false));
+        s.setChecked(prefs.getBoolean(key, def));
         s.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(key, on).apply());
     }
 }

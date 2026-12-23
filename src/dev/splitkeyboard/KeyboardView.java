@@ -1,6 +1,7 @@
 package dev.splitkeyboard;
 
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -14,9 +15,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -32,6 +35,8 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
 
     private final SharedPreferences prefs;
     private final Keys keys;
+    private final Haptics haptics;
+    private boolean vibrate;
     private final Handler timers = new Handler(Looper.getMainLooper()) {
         @Override public void handleMessage(Message m) { keys.timer((Keys.Press) m.obj, SystemClock.uptimeMillis()); }
     };
@@ -57,6 +62,8 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         super(ime);
         prefs = Prefs.get(ime);
         keys = new Keys(ime, this);
+        haptics = new Haptics(ime);
+        vibrate = prefs.getBoolean(Prefs.VIBRATE, true);
         for (String e : prefs.getString(Prefs.RECENT, "").split(" ")) if (!e.isEmpty()) recent.add(e);
         for (int i = 0; i < pictures.length; i++) pictures[i] = new RenderNode("page" + i);
         for (int i = 0; i < ghosts.length; i++) ghosts[i] = new Ghost();
@@ -89,6 +96,7 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (Prefs.RECENT.equals(key)) return;
+        vibrate = p.getBoolean(Prefs.VIBRATE, true);
         requestLayout();
         invalidate();
     }
@@ -125,7 +133,7 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         float head = row * 1.2f;
         float bottom = m.heightPixels * Prefs.num(prefs, Prefs.BOTTOM) / 100f;
         bottom = Math.min(bottom, m.heightPixels * 0.92f - head - Keys.ROWS * row);
-        int h = Math.round(head + Keys.ROWS * row + Math.max(0, bottom));
+        int h = Math.round(head + Keys.ROWS * row + Math.max(0, bottom)) + buttonBar();
         int half = Math.round(side + Keys.HALF * unit);
         int top = Math.round(head), end = Math.round(head + Keys.ROWS * row);
         left.set(0, top, half, end);
@@ -136,6 +144,21 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         keys.layout(w, unit, row, half - Keys.HALF * unit, w - half, top);
         pageTurned();
         redrawPages();
+    }
+
+    static boolean gestures(Context c) {
+        return Settings.Secure.getInt(c.getContentResolver(), "navigation_mode", 0) == 2;
+    }
+
+    /** Height to keep free for back/home/recents buttons; a gesture bar takes no taps, so keys may cover it. */
+    private int buttonBar() {
+        WindowInsets in = getRootWindowInsets();
+        return in == null || gestures(getContext()) ? 0 : in.getInsets(WindowInsets.Type.navigationBars()).bottom;
+    }
+
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets in) {
+        requestLayout();
+        return super.onApplyWindowInsets(in);
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -360,10 +383,12 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 requestUnbufferedDispatch(e);
+                if (vibrate) haptics.press();
                 keys.cancelAll();
                 keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
+                if (vibrate) haptics.press();
                 keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_MOVE:

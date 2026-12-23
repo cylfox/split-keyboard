@@ -156,9 +156,9 @@ final class Keys {
         add(to, 0, 4, 1.25f, 1, EMOJI, "");
         addChars(to, 0, 4, 2.25f, ",");
         add(to, 0, 4, 3.25f, 2.25f, SPACE, "");
-        add(to, 1, 4, 0, 2.5f, SPACE, "");
-        addChars(to, 1, 4, 2.5f, ".");
-        add(to, 1, 4, 3.5f, 2, ENTER, "");
+        add(to, 1, 4, 0, 3, SPACE, "");
+        addChars(to, 1, 4, 3, ".");
+        add(to, 1, 4, 4, 1.5f, ENTER, "");
     }
 
     private void buildEmoji() {
@@ -177,8 +177,8 @@ final class Keys {
         add(to, 0, 4, 1.5f, 2.5f, SPACE, "");
         add(to, 0, 4, 4, 1.5f, PREV, "");
         add(to, 1, 4, 0, 1.5f, NEXT, "");
-        add(to, 1, 4, 1.5f, 2, DEL, "");
-        add(to, 1, 4, 3.5f, 2, ENTER, "");
+        add(to, 1, 4, 1.5f, 2.5f, DEL, "");
+        add(to, 1, 4, 4, 1.5f, ENTER, "");
     }
 
     private static String alternatives(String c) {

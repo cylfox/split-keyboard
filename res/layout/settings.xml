@@ -54,6 +54,7 @@
 
       <LinearLayout android:id="@+id/typing" style="@style/Card">
         <TextView style="@style/CardTitle" android:text="@string/typing"/>
+        <Switch android:id="@+id/vibrate" style="@style/Toggle" android:text="@string/vibrate"/>
         <Switch android:id="@+id/lift" style="@style/Toggle" android:text="@string/lift"/>
         <Switch android:id="@+id/autocap" style="@style/Toggle" android:text="@string/autocap"/>
       </LinearLayout>

@@ -7,6 +7,7 @@ import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
@@ -34,6 +35,7 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
         w.setNavigationBarColor(Color.TRANSPARENT);
         w.setNavigationBarContrastEnforced(false);
         w.setWindowAnimations(0);
+        w.setDecorFitsSystemWindows(false);
         view = new KeyboardView(this);
         return view;
     }
@@ -65,6 +67,7 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (view == null) return;
+        hideSystemButtons();
         typedLetter = false;
         view.start(restarting, enterIcon(info));
         updateAutoCap();
@@ -95,6 +98,7 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
 
     @Override public void onComputeInsets(Insets out) {
         super.onComputeInsets(out);
+        hideSystemButtons();
         if (view == null || !view.isShown()) return;
         int[] at = new int[2];
         view.getLocationInWindow(at);
@@ -105,6 +109,17 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
         out.touchableInsets = Insets.TOUCHABLE_INSETS_REGION;
         view.touchRegion(out.touchableRegion);
         out.touchableRegion.translate(at[0], at[1]);
+    }
+
+    // Android draws its hide and switch-keyboard buttons over the bottom row and has no setting for it before 15.
+    private void hideSystemButtons() {
+        if (!KeyboardView.gestures(this)) return;
+        ViewGroup decor = (ViewGroup) getWindow().getWindow().getDecorView();
+        for (int i = 0; i < decor.getChildCount(); i++) {
+            View v = decor.getChildAt(i);
+            if (v.getVisibility() != View.GONE && v.getClass().getName().endsWith(".NavigationBarFrame"))
+                v.setVisibility(View.GONE);
+        }
     }
 
     private void updateAutoCap() {

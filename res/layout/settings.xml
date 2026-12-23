@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:src="@drawable/backdrop" android:scaleType="centerCrop" android:importantForAccessibility="no"
+      android:visibility="gone"/>
+  <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:background="@color/page" android:focusable="false">
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+      <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:gravity="center_vertical" android:minHeight="64dp" android:paddingStart="8dp" android:layout_marginBottom="8dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginEnd="12dp" android:text="@string/app_name" android:textSize="24sp" android:textColor="@color/ink"
+            android:accessibilityHeading="true"/>
+        <Button android:id="@+id/open" style="@style/Button.Main" android:text="@string/open"/>
+      </LinearLayout>
+
+      <LinearLayout android:id="@+id/setup" style="@style/Card">
+        <TextView style="@style/CardTitle" android:text="@string/setup"/>
+        <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:columnCount="@integer/wide_columns">
+          <include android:id="@+id/step_enable" style="@style/Cell" layout="@layout/step"/>
+          <include android:id="@+id/step_choose" style="@style/Cell" layout="@layout/step"/>
+        </GridLayout>
+      </LinearLayout>
+
+      <LinearLayout android:id="@+id/look" style="@style/Card">
+        <TextView android:id="@+id/look_title" style="@style/CardTitle" android:text="@string/look"/>
+        <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:columnCount="@integer/slider_columns">
+          <include android:id="@+id/key_width" style="@style/Cell" layout="@layout/slider"/>
+          <include android:id="@+id/key_height" style="@style/Cell" layout="@layout/slider"/>
+          <include android:id="@+id/bottom" style="@style/Cell" layout="@layout/slider"/>
+          <include android:id="@+id/side" style="@style/Cell" layout="@layout/slider"/>
+          <include android:id="@+id/opacity" style="@style/Cell" layout="@layout/slider"/>
+          <FrameLayout style="@style/Cell" android:layout_gravity="center_vertical">
+            <Button android:id="@+id/reset" style="@style/Button" android:layout_width="match_parent"
+                android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:text="@string/reset"/>
+          </FrameLayout>
+        </GridLayout>
+        <LinearLayout android:id="@+id/try_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp">
+          <EditText android:id="@+id/field" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+              android:background="@drawable/field" android:paddingStart="16dp" android:paddingEnd="16dp"
+              android:hint="@string/try_here" android:inputType="textCapSentences|textAutoCorrect"
+              android:imeOptions="actionDone|flagNoExtractUi" android:textSize="16sp" android:textColor="@color/ink"
+              android:textColorHint="@color/ink_soft" android:importantForAutofill="no"
+              android:defaultFocusHighlightEnabled="false"/>
+          <Button android:id="@+id/done" style="@style/Button.Main" android:layout_marginStart="8dp"
+              android:text="@string/done" android:visibility="gone"/>
+        </LinearLayout>
+      </LinearLayout>
+
+      <LinearLayout android:id="@+id/typing" style="@style/Card">
+        <TextView style="@style/CardTitle" android:text="@string/typing"/>
+        <Switch android:id="@+id/lift" style="@style/Toggle" android:text="@string/lift"/>
+        <Switch android:id="@+id/autocap" style="@style/Toggle" android:text="@string/autocap"/>
+      </LinearLayout>
+
+      <LinearLayout android:id="@+id/tips" style="@style/Card">
+        <TextView style="@style/CardTitle" android:text="@string/tips"/>
+        <GridLayout android:id="@+id/tip_grid" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:columnCount="@integer/wide_columns"/>
+      </LinearLayout>
+    </LinearLayout>
+  </ScrollView>
+</FrameLayout>

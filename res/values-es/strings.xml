@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Teclado dividido</string>
+  <string name="enable">1. Activar el teclado</string>
+  <string name="choose">2. Elegirlo como teclado</string>
+  <string name="try_here">Toca aquí para probarlo</string>
+  <string name="key_width">Ancho de las teclas</string>
+  <string name="key_height">Alto de las teclas</string>
+  <string name="bottom">Altura desde abajo</string>
+  <string name="side">Distancia a los lados</string>
+  <string name="opacity">Opacidad</string>
+  <string name="lift">Subir la aplicación por encima del teclado</string>
+  <string name="autocap">Mayúscula al empezar una frase</string>
+  <string name="reset">Restablecer tamaños</string>
+</resources>

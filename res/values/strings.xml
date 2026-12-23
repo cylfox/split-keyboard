@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Split Keyboard</string>
+  <string name="enable">1. Turn the keyboard on</string>
+  <string name="choose">2. Choose it as your keyboard</string>
+  <string name="try_here">Tap here to try it</string>
+  <string name="key_width">Key width</string>
+  <string name="key_height">Key height</string>
+  <string name="bottom">Height from the bottom</string>
+  <string name="side">Distance from the sides</string>
+  <string name="opacity">Opacity</string>
+  <string name="lift">Move the app above the keyboard</string>
+  <string name="autocap">Capital letter at the start of a sentence</string>
+  <string name="reset">Reset sizes</string>
+</resources>

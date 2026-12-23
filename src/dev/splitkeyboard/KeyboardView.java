@@ -36,7 +36,6 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
     private final SharedPreferences prefs;
     private final Keys keys;
     private final Haptics haptics;
-    private boolean vibrate;
     private final Handler timers = new Handler(Looper.getMainLooper()) {
         @Override public void handleMessage(Message m) { keys.timer((Keys.Press) m.obj, SystemClock.uptimeMillis()); }
     };
@@ -62,8 +61,7 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         super(ime);
         prefs = Prefs.get(ime);
         keys = new Keys(ime, this);
-        haptics = new Haptics(ime);
-        vibrate = prefs.getBoolean(Prefs.VIBRATE, true);
+        haptics = new Haptics(ime, Prefs.num(prefs, Prefs.VIBRATION));
         for (String e : prefs.getString(Prefs.RECENT, "").split(" ")) if (!e.isEmpty()) recent.add(e);
         for (int i = 0; i < pictures.length; i++) pictures[i] = new RenderNode("page" + i);
         for (int i = 0; i < ghosts.length; i++) ghosts[i] = new Ghost();
@@ -96,7 +94,10 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (Prefs.RECENT.equals(key)) return;
-        vibrate = p.getBoolean(Prefs.VIBRATE, true);
+        if (Prefs.VIBRATION.equals(key)) {
+            haptics.strength(Prefs.num(p, key));
+            return;
+        }
         requestLayout();
         invalidate();
     }
@@ -383,12 +384,12 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 requestUnbufferedDispatch(e);
-                if (vibrate) haptics.press();
+                haptics.press();
                 keys.cancelAll();
                 keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
-                if (vibrate) haptics.press();
+                haptics.press();
                 keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_MOVE:

@@ -20,7 +20,7 @@
   <string name="opacity">Opacidad</string>
   <string name="reset">Restablecer</string>
   <string name="typing">Escritura</string>
-  <string name="vibrate">Vibrar al pulsar una tecla</string>
+  <string name="vibration">Vibración de las teclas</string>
   <string name="lift">Subir la aplicación por encima del teclado</string>
   <string name="autocap">Mayúscula al empezar una frase</string>
   <string name="tips">Consejos</string>

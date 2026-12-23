@@ -54,7 +54,9 @@
 
       <LinearLayout android:id="@+id/typing" style="@style/Card">
         <TextView style="@style/CardTitle" android:text="@string/typing"/>
-        <Switch android:id="@+id/vibrate" style="@style/Toggle" android:text="@string/vibrate"/>
+        <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:columnCount="1">
+          <include android:id="@+id/vibration" style="@style/Cell" layout="@layout/slider"/>
+        </GridLayout>
         <Switch android:id="@+id/lift" style="@style/Toggle" android:text="@string/lift"/>
         <Switch android:id="@+id/autocap" style="@style/Toggle" android:text="@string/autocap"/>
       </LinearLayout>

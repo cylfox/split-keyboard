@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,6 +33,9 @@ public class SettingsActivity extends Activity {
     private InputMethodManager imm;
     private View root, content;
     private ScrollView scroll;
+    private Haptics haptics;
+    private SeekBar vibration;
+    private long lastPulse;
     private EditText field;
     private boolean ready, tuning, dragging;
     private int closedScroll;
@@ -69,17 +73,18 @@ public class SettingsActivity extends Activity {
         });
         findViewById(R.id.done).setOnClickListener(v -> imm.hideSoftInputFromWindow(root.getWindowToken(), 0));
 
-        slider(0, R.string.key_width, 70, 125);
-        slider(1, R.string.key_height, 70, 130);
-        slider(2, R.string.bottom, 0, 40);
-        slider(3, R.string.side, 0, 15);
-        slider(4, R.string.opacity, 30, 100);
+        seeks[0] = slider(SLIDERS[0], SLIDER_KEYS[0], R.string.key_width, 50, 125);
+        seeks[1] = slider(SLIDERS[1], SLIDER_KEYS[1], R.string.key_height, 70, 130);
+        seeks[2] = slider(SLIDERS[2], SLIDER_KEYS[2], R.string.bottom, 0, 40);
+        seeks[3] = slider(SLIDERS[3], SLIDER_KEYS[3], R.string.side, 0, 15);
+        seeks[4] = slider(SLIDERS[4], SLIDER_KEYS[4], R.string.opacity, 30, 100);
         findViewById(R.id.reset).setOnClickListener(v -> reset());
+        haptics = new Haptics(this, Prefs.num(prefs, Prefs.VIBRATION));
+        vibration = slider(R.id.vibration, Prefs.VIBRATION, R.string.vibration, 0, 100);
         orderFocus();
 
-        toggle(R.id.vibrate, Prefs.VIBRATE, true);
-        toggle(R.id.lift, Prefs.LIFT, false);
-        toggle(R.id.autocap, Prefs.AUTOCAP, false);
+        toggle(R.id.lift, Prefs.LIFT);
+        toggle(R.id.autocap, Prefs.AUTOCAP);
         ViewGroup tips = findViewById(R.id.tip_grid);
         for (int[] t : TIPS) {
             View tip = getLayoutInflater().inflate(R.layout.tip, tips, false);
@@ -227,13 +232,11 @@ public class SettingsActivity extends Activity {
         scroll.post(() -> scroll.scrollTo(0, y));
     }
 
-    private void slider(int index, int label, int min, int max) {
-        View cell = findViewById(SLIDERS[index]);
-        String key = SLIDER_KEYS[index];
+    private SeekBar slider(int id, String key, int label, int min, int max) {
+        View cell = findViewById(id);
         cell.<TextView>findViewById(R.id.label).setText(label);
         TextView value = cell.findViewById(R.id.value);
         SeekBar s = cell.findViewById(R.id.seek);
-        seeks[index] = s;
         s.setId(View.generateViewId());
         s.setContentDescription(getString(label));
         s.setMin(min);
@@ -245,15 +248,26 @@ public class SettingsActivity extends Activity {
                 if (!user) return;
                 lastUsed = b;
                 prefs.edit().putInt(key, now).apply();
+                if (b == vibration) feel(now);
             }
             @Override public void onStartTrackingTouch(SeekBar b) { dragging = true; }
             @Override public void onStopTrackingTouch(SeekBar b) {
                 dragging = false;
+                if (b == vibration) haptics.press();
                 if (tuning) reveal();
             }
         });
         s.setProgress(Prefs.num(prefs, key));
         showValue(s, value, s.getProgress());
+        return s;
+    }
+
+    private void feel(int percent) {
+        haptics.strength(percent);
+        long now = SystemClock.uptimeMillis();
+        if (now - lastPulse < 150) return;
+        lastPulse = now;
+        haptics.press();
     }
 
     private void showValue(SeekBar s, TextView value, int now) {
@@ -277,12 +291,12 @@ public class SettingsActivity extends Activity {
             order[i].setNextFocusUpId(order[i - 1].getId());
         }
         findViewById(R.id.open).setNextFocusDownId(seeks[0].getId());
-        findViewById(R.id.vibrate).setNextFocusUpId(R.id.field);
+        vibration.setNextFocusUpId(R.id.field);
     }
 
-    private void toggle(int id, String key, boolean def) {
+    private void toggle(int id, String key) {
         Switch s = findViewById(id);
-        s.setChecked(prefs.getBoolean(key, def));
+        s.setChecked(prefs.getBoolean(key, false));
         s.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(key, on).apply());
     }
 }

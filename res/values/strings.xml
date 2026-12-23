@@ -20,7 +20,7 @@
   <string name="opacity">Opacity</string>
   <string name="reset">Reset</string>
   <string name="typing">Typing</string>
-  <string name="vibrate">Vibrate when pressing a key</string>
+  <string name="vibration">Key vibration</string>
   <string name="lift">Move the app above the keyboard</string>
   <string name="autocap">Capital letter at the start of a sentence</string>
   <string name="tips">Tips</string>

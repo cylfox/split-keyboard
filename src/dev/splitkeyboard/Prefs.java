@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 final class Prefs {
     static final String WIDTH = "key_width", HEIGHT = "key_height", BOTTOM = "bottom", SIDE = "side",
-            OPACITY = "opacity", LIFT = "lift", AUTOCAP = "autocap", VIBRATE = "vibrate", RECENT = "recent_emoji";
+            OPACITY = "opacity", LIFT = "lift", AUTOCAP = "autocap", VIBRATION = "vibration", RECENT = "recent_emoji";
 
     static SharedPreferences get(Context c) {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -13,9 +13,11 @@ final class Prefs {
 
     static int def(String key) {
         switch (key) {
-            case WIDTH: case HEIGHT: return 100;
-            case OPACITY: return 85;
-            case BOTTOM: return 5;  // just above the gesture bar
+            case WIDTH: return 70;
+            case HEIGHT: return 86;
+            case BOTTOM: return 3;
+            case OPACITY: return 73;
+            case VIBRATION: return 50;
             default: return 0;
         }
     }

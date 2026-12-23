@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead. Please leave out private text.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Retroid Pocket 6, Android 13
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Split Keyboard version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App or website you were typing in

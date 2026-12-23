@@ -94,3 +94,14 @@ a released one: uninstall the app first, which also erases its settings.
 
 GitHub Actions then tests, builds, signs and publishes the APK. It signs with the `SIGNING_KEY_BASE64` repository secret,
 which holds `key.jks` in base64, and stops if the signature is not the expected one.
+
+In a fork, create your own key, store it in that secret and replace `CERT_SHA256` in `.github/workflows/release.yml` with
+its fingerprint.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Copyright (C) 2026 cylfox. Released under the [GNU General Public License v3.0](LICENSE).

@@ -1,6 +1,7 @@
 package dev.splitkeyboard;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
@@ -39,6 +40,18 @@ public class SplitIme extends InputMethodService implements Keys.Editor {
 
     // Landscape would otherwise replace the app with a full-screen text box.
     @Override public boolean onEvaluateFullscreenMode() { return false; }
+
+    // The Retroid firmware goes full screen in landscape without asking onEvaluateFullscreenMode.
+    @Override public void updateFullscreenMode() {
+        Configuration now = getResources().getConfiguration();
+        int real = now.orientation;
+        now.orientation = Configuration.ORIENTATION_PORTRAIT;
+        try {
+            super.updateFullscreenMode();
+        } finally {
+            now.orientation = real;
+        }
+    }
 
     // The built-in gamepad can count as a hardware keyboard, which would keep this one hidden.
     @Override public boolean onEvaluateInputViewShown() {

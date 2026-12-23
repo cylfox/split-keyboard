@@ -3,8 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 SDK=${ANDROID_SDK:-../android_sdk}
-BT=$(ls -d $SDK/build-tools/* | tail -1)
-JAR=$(ls -d $SDK/platforms/*/android.jar | tail -1)
+BT=${BUILD_TOOLS:-$(ls -d $SDK/build-tools/* | tail -1)}
+JAR=${ANDROID_JAR:-$(ls -d $SDK/platforms/*/android.jar | tail -1)}
 rm -rf out; mkdir -p out/classes out/gen
 $BT/aapt2 compile --dir res -o out/res.zip
 $BT/aapt2 link -o out/base.apk -I $JAR --manifest AndroidManifest.xml --java out/gen out/res.zip

@@ -1,15 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">Split Keyboard</string>
-  <string name="enable">1. Turn the keyboard on</string>
-  <string name="choose">2. Choose it as your keyboard</string>
-  <string name="try_here">Tap here to try it</string>
+  <string name="setup">Set up</string>
+  <string name="enable">Turn the keyboard on</string>
+  <string name="choose">Choose it as your keyboard</string>
+  <string name="todo">To do</string>
+  <string name="finished">Done</string>
+  <string name="after_first">After step 1</string>
+  <string name="turn_on">Turn on</string>
+  <string name="pick">Choose</string>
+  <string name="open">Open the keyboard</string>
+  <string name="done">Close</string>
+  <string name="look">Size and position</string>
+  <string name="try_here">Tap here to try the keyboard</string>
   <string name="key_width">Key width</string>
   <string name="key_height">Key height</string>
-  <string name="bottom">Height from the bottom</string>
-  <string name="side">Distance from the sides</string>
+  <string name="bottom">Bottom gap</string>
+  <string name="side">Side gap</string>
   <string name="opacity">Opacity</string>
+  <string name="reset">Reset</string>
+  <string name="typing">Typing</string>
   <string name="lift">Move the app above the keyboard</string>
   <string name="autocap">Capital letter at the start of a sentence</string>
-  <string name="reset">Reset sizes</string>
+  <string name="tips">Tips</string>
+  <string name="tip_space">Slide on the space bar</string>
+  <string name="tip_space_does">Moves the cursor</string>
+  <string name="tip_hold">Hold a letter</string>
+  <string name="tip_hold_does">Shows its accents</string>
+  <string name="tip_shift">Double-tap shift</string>
+  <string name="tip_shift_does">Turns on caps lock</string>
+  <string name="tip_emoji">Hold the emoji key</string>
+  <string name="tip_emoji_does">Switches to another keyboard</string>
+  <string name="tip_symbols">Hold ?123</string>
+  <string name="tip_symbols_does">Opens these settings</string>
 </resources>

@@ -1,15 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">Teclado dividido</string>
-  <string name="enable">1. Activar el teclado</string>
-  <string name="choose">2. Elegirlo como teclado</string>
-  <string name="try_here">Toca aquí para probarlo</string>
-  <string name="key_width">Ancho de las teclas</string>
-  <string name="key_height">Alto de las teclas</string>
-  <string name="bottom">Altura desde abajo</string>
-  <string name="side">Distancia a los lados</string>
+  <string name="setup">Preparar el teclado</string>
+  <string name="enable">Activa el teclado</string>
+  <string name="choose">Elígelo como tu teclado</string>
+  <string name="todo">Pendiente</string>
+  <string name="finished">Hecho</string>
+  <string name="after_first">Después del paso 1</string>
+  <string name="turn_on">Activar</string>
+  <string name="pick">Elegir</string>
+  <string name="open">Abrir el teclado</string>
+  <string name="done">Cerrar</string>
+  <string name="look">Tamaño y posición</string>
+  <string name="try_here">Toca aquí para probar el teclado</string>
+  <string name="key_width">Ancho de tecla</string>
+  <string name="key_height">Alto de tecla</string>
+  <string name="bottom">Margen inferior</string>
+  <string name="side">Margen lateral</string>
   <string name="opacity">Opacidad</string>
+  <string name="reset">Restablecer</string>
+  <string name="typing">Escritura</string>
   <string name="lift">Subir la aplicación por encima del teclado</string>
   <string name="autocap">Mayúscula al empezar una frase</string>
-  <string name="reset">Restablecer tamaños</string>
+  <string name="tips">Consejos</string>
+  <string name="tip_space">Desliza sobre la barra espaciadora</string>
+  <string name="tip_space_does">Mueve el cursor</string>
+  <string name="tip_hold">Mantén pulsada una letra</string>
+  <string name="tip_hold_does">Muestra sus acentos</string>
+  <string name="tip_shift">Toca dos veces la tecla de mayúsculas</string>
+  <string name="tip_shift_does">Bloquea las mayúsculas</string>
+  <string name="tip_emoji">Mantén pulsada la tecla de emojis</string>
+  <string name="tip_emoji_does">Cambia a otro teclado</string>
+  <string name="tip_symbols">Mantén pulsada la tecla ?123</string>
+  <string name="tip_symbols_does">Abre estos ajustes</string>
 </resources>

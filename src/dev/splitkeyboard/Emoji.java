@@ -20,11 +20,22 @@ final class Emoji {
         "🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏴‍☠️ 🇪🇸 🇲🇽 🇦🇷 🇨🇴 🇨🇱 🇵🇪 🇻🇪 🇺🇾 🇪🇨 🇧🇴 🇵🇾 🇨🇷 🇨🇺 🇩🇴 🇬🇹 🇭🇳 🇳🇮 🇵🇦 🇵🇷 🇸🇻 🇬🇧 🇺🇸 🇨🇦 🇦🇺 🇮🇪 🇳🇿 🇪🇺 🇫🇷 🇩🇪 🇮🇹 🇵🇹 🇧🇷 🇳🇱 🇧🇪 🇨🇭 🇦🇹 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇵🇱 🇬🇷 🇺🇦 🇹🇷 🇯🇵 🇰🇷 🇨🇳 🇮🇳 🇿🇦 🇲🇦 🇪🇬"
     };
 
-    static List<String> set(int tab, String recent) {
-        List<String> out = new ArrayList<>();
-        Paint p = new Paint();
-        for (String e : (tab == 0 ? recent : SETS[tab]).split(" "))
-            if (!e.isEmpty() && p.hasGlyph(e)) out.add(e);
-        return out;
+    private static final String[][] CACHE = new String[SETS.length][];
+
+    /** The emoji of a tab that this device can draw. */
+    static synchronized String[] set(int tab) {
+        if (CACHE[tab] == null) {
+            List<String> out = new ArrayList<>();
+            Paint p = new Paint();
+            for (String e : SETS[tab].split(" ")) if (!e.isEmpty() && p.hasGlyph(e)) out.add(e);
+            CACHE[tab] = out.toArray(new String[0]);
+        }
+        return CACHE[tab];
+    }
+
+    static void warm() {
+        Thread t = new Thread(() -> { for (int i = 1; i < SETS.length; i++) set(i); }, "emoji");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
     }
 }

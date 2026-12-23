@@ -12,14 +12,27 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import java.text.BreakIterator;
 
-public class SplitIme extends InputMethodService {
+public class SplitIme extends InputMethodService implements Keys.Editor {
     private KeyboardView view;
+    private final Runnable askCaps = this::updateAutoCap;
+    private boolean typedLetter;
+
+    // The field's text while a thumb slides on space, so a step does not have to wait for the app.
+    private BreakIterator around;
+    private int aroundStart, aroundLength, pos, mark;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        Emoji.warm();
+    }
 
     @Override public View onCreateInputView() {
         Window w = getWindow().getWindow();
         w.setNavigationBarColor(Color.TRANSPARENT);
         w.setNavigationBarContrastEnforced(false);
+        w.setWindowAnimations(0);
         view = new KeyboardView(this);
         return view;
     }
@@ -33,20 +46,38 @@ public class SplitIme extends InputMethodService {
         return true;
     }
 
+    // An automatic (implicit) request is refused by default when the gamepad counts as a keyboard.
+    @Override public boolean onShowInputRequested(int flags, boolean configChange) { return true; }
+
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        if (view != null) view.start(restarting);
+        if (view == null) return;
+        typedLetter = false;
+        view.start(restarting, enterIcon(info));
         updateAutoCap();
     }
 
     @Override public void onFinishInputView(boolean finishing) {
         super.onFinishInputView(finishing);
-        if (view != null) view.cancelAll();
+        if (view == null) return;
+        view.removeCallbacks(askCaps);
+        // finishing is also true when the focus only moves on to the next field.
+        if (finishing) view.keys().dropAllButLetters();
+        else view.keys().cancelAll();
     }
 
-    @Override public void onUpdateSelection(int a, int b, int c, int d, int e, int f) {
-        super.onUpdateSelection(a, b, c, d, e, f);
-        updateAutoCap();
+    @Override public void onWindowHidden() {
+        super.onWindowHidden();
+        if (view != null) view.keys().cancelAll();
+    }
+
+    @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
+        super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
+        if (view == null) return;
+        // getCursorCapsMode waits for the app, so skip it when a letter was just typed.
+        if (typedLetter && oldStart == oldEnd && start == end && start > oldStart && start - oldStart <= 3) return;
+        view.removeCallbacks(askCaps);
+        view.post(askCaps);
     }
 
     @Override public void onComputeInsets(Insets out) {
@@ -66,44 +97,94 @@ public class SplitIme extends InputMethodService {
     private void updateAutoCap() {
         if (view == null || !Prefs.get(this).getBoolean(Prefs.AUTOCAP, false)) return;
         InputConnection ic = getCurrentInputConnection();
-        EditorInfo info = getCurrentInputEditorInfo();
-        if (ic == null || info == null || info.inputType == InputType.TYPE_NULL) return;
-        view.autoShift(ic.getCursorCapsMode(info.inputType) != 0);
+        int modes = capsModes();
+        view.keys().autoShift(ic != null && modes != 0 && ic.getCursorCapsMode(modes) != 0);
     }
 
-    void type(String s) {
+    private int capsModes() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return 0;
+        return info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+    }
+
+    @Override public void type(String s) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(s, 1);
+        typedLetter = Character.isLetter(s.charAt(0)) && (capsModes() & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) == 0;
     }
 
-    void backspace() { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); }
-
-    void enter() {
-        if (!sendDefaultEditorAction(true)) sendKeyChar('\n');
+    @Override public void backspace() {
+        typedLetter = false;
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }
 
-    void moveCursor(int dir) {
+    private static int action(EditorInfo info) {
+        if (info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return EditorInfo.IME_ACTION_NONE;
+        int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        return action == EditorInfo.IME_ACTION_UNSPECIFIED ? EditorInfo.IME_ACTION_NONE : action;
+    }
+
+    private static int enterIcon(EditorInfo info) {
+        switch (action(info)) {
+            case EditorInfo.IME_ACTION_SEARCH: return Icons.SEARCH;
+            case EditorInfo.IME_ACTION_GO: return Icons.GO;
+            case EditorInfo.IME_ACTION_SEND: return Icons.SEND;
+            case EditorInfo.IME_ACTION_NEXT: return Icons.NEXT;
+            case EditorInfo.IME_ACTION_PREVIOUS: return Icons.PREVIOUS;
+            case EditorInfo.IME_ACTION_DONE: return Icons.DONE;
+            default: return Icons.RETURN;
+        }
+    }
+
+    @Override public void enter() {
+        typedLetter = false;
+        InputConnection ic = getCurrentInputConnection();
+        int action = action(getCurrentInputEditorInfo());
+        if (action == EditorInfo.IME_ACTION_NONE) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+        else if (ic != null) ic.performEditorAction(action);
+    }
+
+    @Override public void moveCursor(int steps, boolean first) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
-        ExtractedText t = ic.getExtractedText(new ExtractedTextRequest(), 0);
-        if (t == null || t.text == null || t.selectionStart < 0) {
-            sendDownUpKeyEvents(dir < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
+        typedLetter = false;
+        if (first) readText(ic);
+        if (around == null) {
+            for (int i = Math.abs(steps); i > 0; i--)
+                sendDownUpKeyEvents(steps < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT);
             return;
         }
-        int n = t.text.length();
-        int pos = dir < 0 ? Math.min(t.selectionStart, t.selectionEnd) : Math.max(t.selectionStart, t.selectionEnd);
-        if (t.selectionStart == t.selectionEnd) {
-            if (dir < 0 && pos > 0) pos = Character.offsetByCodePoints(t.text, Math.min(pos, n), -1);
-            else if (dir > 0 && pos < n) pos = Character.offsetByCodePoints(t.text, pos, 1);
-            else return;
+        int dir = steps < 0 ? -1 : 1, n = Math.abs(steps), old = pos;
+        boolean moved = pos != mark;
+        if (moved) {
+            pos = dir < 0 ? Math.min(pos, mark) : Math.max(pos, mark);
+            n--;
         }
-        ic.setSelection(t.startOffset + pos, t.startOffset + pos);
+        for (; n > 0 && (dir < 0 ? pos > 0 : pos < aroundLength); n--)
+            pos = dir < 0 ? around.preceding(pos) : around.following(pos);
+        mark = pos;
+        if (moved || pos != old) ic.setSelection(aroundStart + pos, aroundStart + pos);
+        // Some apps hand over only the text near the cursor.
+        if (n > 0 && pos != old) readText(ic);
     }
 
-    void pickKeyboard() { getSystemService(InputMethodManager.class).showInputMethodPicker(); }
+    private void readText(InputConnection ic) {
+        ExtractedText t = ic.getExtractedText(new ExtractedTextRequest(), 0);
+        around = null;
+        if (t == null || t.text == null || t.selectionStart < 0 || t.selectionEnd < 0) return;
+        around = BreakIterator.getCharacterInstance();
+        around.setText(t.text.toString());
+        aroundLength = t.text.length();
+        aroundStart = t.startOffset;
+        pos = Math.min(t.selectionEnd, aroundLength);
+        mark = Math.min(t.selectionStart, aroundLength);
+    }
 
-    void openSettings() {
-        requestHideSelf(0);
+    @Override public void pickKeyboard() { getSystemService(InputMethodManager.class).showInputMethodPicker(); }
+
+    @Override public void openSettings() {
         startActivity(new Intent(this, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        requestHideSelf(0);
     }
 }

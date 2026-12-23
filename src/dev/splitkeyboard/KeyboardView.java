@@ -1,15 +1,18 @@
 package dev.splitkeyboard;
 
+import android.animation.ValueAnimator;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
-import android.graphics.RectF;
+import android.graphics.RecordingCanvas;
 import android.graphics.Region;
+import android.graphics.RenderNode;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
@@ -17,58 +20,60 @@ import android.view.View;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
-final class KeyboardView extends View implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private static final int CHAR = 0, SHIFT = 1, DEL = 2, SPACE = 3, ENTER = 4, SYM = 5, ABC = 6, EMOJI = 7,
-            TAB = 8, PREV = 9, NEXT = 10, SYM2 = 11;
-    private static final int P_LETTERS = 0, P_SYM = 1, P_SYM2 = 2, P_EMOJI = 3;
-    private static final float HALF = 5.5f;  // width of one half, in keys
-    private static final int ROWS = 5, PER_PAGE = 30;
-    private static final long LONG_PRESS = 350, REPEAT = 50, DOUBLE_TAP = 350;
+final class KeyboardView extends View implements SharedPreferences.OnSharedPreferenceChangeListener, Keys.Ui {
+    private static final float FADE = 90;
 
-    private static final String[] LETTERS = {"qwert", "yuiop", "asdfg", "hjklñ", "zxcv", "bnm"};
-    private static final String[] SYMBOLS = {"@#€_&", "-+()/", "*\"':;", "!?¿¡%", "[]{}", "<>="};
-    private static final String[] SYMBOLS2 = {"~`|\\^", "$£¥¢°", "«»“”…", "×÷±≠≈", "§©®™", "•–—"};
-
-    private static final class Key {
-        int code, side, arg;
-        String label;
-        String alts = "";
-        final RectF r = new RectF();
+    private static final class Ghost {
+        Keys.Key key;
+        String text;
+        long at;
     }
 
-    private static final class Press {
-        int id;
-        Key key;
-        float x, slideX;
-        boolean done, sliding;
-        String[] options;
-        int pick;
-        final RectF popup = new RectF();
-        Runnable timer;
-    }
-
-    private final SplitIme ime;
     private final SharedPreferences prefs;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Keys keys;
+    private final Handler timers = new Handler(Looper.getMainLooper()) {
+        @Override public void handleMessage(Message m) { keys.timer((Keys.Press) m.obj, SystemClock.uptimeMillis()); }
+    };
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final List<Key> keys = new ArrayList<>();
-    private final List<Press> presses = new ArrayList<>();
+    private final Typeface normal = Typeface.create("sans-serif", Typeface.NORMAL);
+    private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private final Rect left = new Rect(), right = new Rect();
-    private float unit, row, head;
-    private int page = P_LETTERS, emojiTab = 1, emojiPage, emojiPages = 1;
-    private int shift;  // 0 off, 1 next letter, 2 locked
-    private boolean shiftHeld, shiftUsed;
-    private long lastShiftTap;
+    private final List<String> recent = new ArrayList<>();
+
+    // One recorded picture per page (letters twice, for each case); a touch only draws the pressed keys on top.
+    private final RenderNode[] pictures = new RenderNode[5];
+    private final boolean[] stale = {true, true, true, true, true};
+    private final Ghost[] ghosts = new Ghost[8];
+    private int nextGhost;
+
+    private final int ink, letter, special, accent, accentPressed, bubble, border, haloColor;
+    private float opacity = 1, unit, row;
+    private int halo, enterIcon = Icons.RETURN;
 
     KeyboardView(SplitIme ime) {
         super(ime);
-        this.ime = ime;
         prefs = Prefs.get(ime);
+        keys = new Keys(ime, this);
+        for (String e : prefs.getString(Prefs.RECENT, "").split(" ")) if (!e.isEmpty()) recent.add(e);
+        for (int i = 0; i < pictures.length; i++) pictures[i] = new RenderNode("page" + i);
+        for (int i = 0; i < ghosts.length; i++) ghosts[i] = new Ghost();
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        text.setStrokeJoin(Paint.Join.ROUND);
+        line.setStrokeJoin(Paint.Join.ROUND);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        ink = dark ? 0xFFF4F7F8 : 0xFF171B1E;
+        letter = dark ? 0xFF343B41 : 0xFFFFFFFF;
+        special = dark ? 0xFF20262A : 0xFFD0D7DC;
+        accent = dark ? 0xFF21796C : 0xFF8FD8CE;
+        accentPressed = dark ? 0xFF2F9A8A : 0xFF5CBDB0;
+        bubble = dark ? 0xFF4A545B : 0xFFFFFFFF;
+        border = dark ? 0x26FFFFFF : 0x33000000;
+        haloColor = dark ? 0xFF000000 : 0xFFFFFFFF;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -78,7 +83,7 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
 
     @Override protected void onDetachedFromWindow() {
         prefs.unregisterOnSharedPreferenceChangeListener(this);
-        cancelAll();
+        keys.cancelAll();
         super.onDetachedFromWindow();
     }
 
@@ -88,20 +93,16 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         invalidate();
     }
 
-    void start(boolean restarting) {
-        if (!restarting) {
-            page = P_LETTERS;
-            shift = 0;
+    void start(boolean restarting, int icon) {
+        if (icon != enterIcon) {
+            enterIcon = icon;
+            redrawPages();
         }
-        cancelAll();
-        build();
+        // Some apps restart the same field after every letter, often with the next key already down.
+        if (!restarting) keys.newField();
     }
 
-    void autoShift(boolean on) {
-        if (shift == 2 || shiftHeld) return;
-        shift = on ? 1 : 0;
-        invalidate();
-    }
+    Keys keys() { return keys; }
 
     int keysTop() { return left.top; }
 
@@ -118,19 +119,23 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
         float shortSide = Math.min(m.widthPixels, m.heightPixels);
         float side = w * Prefs.num(prefs, Prefs.SIDE) / 100f;
         unit = longSide * 0.066f * Prefs.num(prefs, Prefs.WIDTH) / 100f;
-        unit = Math.min(unit, (w * 0.98f - 2 * side) / (2 * HALF));
+        unit = Math.min(unit, (w * 0.98f - 2 * side) / (2 * Keys.HALF));
         row = shortSide * 0.108f * Prefs.num(prefs, Prefs.HEIGHT) / 100f;
-        row = Math.min(row, m.heightPixels * 0.9f / (ROWS + 1.2f));
-        head = row * 1.2f;
+        row = Math.min(row, m.heightPixels * 0.9f / (Keys.ROWS + 1.2f));
+        float head = row * 1.2f;
         float bottom = m.heightPixels * Prefs.num(prefs, Prefs.BOTTOM) / 100f;
-        bottom = Math.min(bottom, m.heightPixels * 0.92f - head - ROWS * row);
-        int h = Math.round(head + ROWS * row + Math.max(0, bottom));
-        int half = Math.round(side + HALF * unit);
-        int top = Math.round(head), end = Math.round(head + ROWS * row);
+        bottom = Math.min(bottom, m.heightPixels * 0.92f - head - Keys.ROWS * row);
+        int h = Math.round(head + Keys.ROWS * row + Math.max(0, bottom));
+        int half = Math.round(side + Keys.HALF * unit);
+        int top = Math.round(head), end = Math.round(head + Keys.ROWS * row);
         left.set(0, top, half, end);
         right.set(w - half, top, w, end);
+        opacity = Prefs.num(prefs, Prefs.OPACITY) / 100f;
+        halo = fade(haloColor, Math.max(0, Math.min(0.9f, (0.92f - opacity) * 1.8f)));
         setMeasuredDimension(w, h);
-        build();
+        keys.layout(w, unit, row, half - Keys.HALF * unit, w - half, top);
+        pageTurned();
+        redrawPages();
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -140,355 +145,238 @@ final class KeyboardView extends View implements SharedPreferences.OnSharedPrefe
                 new Rect(right.left, from, right.right, right.bottom)));
     }
 
-    // ---- layout ----
+    // ---- drawing ----
 
-    private Key add(int side, int rowIndex, float x, float w, int code, String label) {
-        Key k = new Key();
-        k.code = code;
-        k.side = side;
-        k.label = label;
-        float x0 = side == 0 ? left.right - HALF * unit : right.left;
-        float y0 = left.top + rowIndex * row;
-        k.r.set(x0 + x * unit, y0, x0 + (x + w) * unit, y0 + row);
-        keys.add(k);
-        return k;
-    }
-
-    private void addChars(int side, int rowIndex, float x, String chars) {
-        for (int i = 0; i < chars.length(); i++) {
-            String c = chars.substring(i, i + 1);
-            add(side, rowIndex, x + i, 1, CHAR, c).alts = alternatives(c);
-        }
-    }
-
-    private void build() {
-        keys.clear();
-        if (unit <= 0) return;
-        if (page == P_EMOJI) {
-            buildEmoji();
-        } else {
-            String[] s = page == P_LETTERS ? LETTERS : page == P_SYM ? SYMBOLS : SYMBOLS2;
-            addChars(0, 0, 0, "12345");
-            addChars(1, 0, 0, "67890");
-            addChars(0, 1, 0.25f, s[0]);
-            addChars(1, 1, 0.25f, s[1]);
-            addChars(0, 2, 0.5f, s[2]);
-            addChars(1, 2, 0.5f, s[3]);
-            if (page == P_LETTERS) add(0, 3, 0, 1, SHIFT, "⇧");
-            else add(0, 3, 0, 1, SYM2, page == P_SYM ? "1/2" : "2/2");
-            addChars(0, 3, 1, s[4]);
-            addChars(1, 3, 1, s[5]);
-            add(1, 3, 4, 1.5f, DEL, "⌫");
-            if (page == P_LETTERS) add(0, 4, 0, 1.25f, SYM, "?123");
-            else add(0, 4, 0, 1.25f, ABC, "ABC");
-            add(0, 4, 1.25f, 1, EMOJI, "☺");
-            addChars(0, 4, 2.25f, ",");
-            add(0, 4, 3.25f, 2.25f, SPACE, "");
-            add(1, 4, 0, 2.5f, SPACE, "");
-            addChars(1, 4, 2.5f, ".");
-            add(1, 4, 3.5f, 2, ENTER, "⏎");
-        }
+    private void redrawPages() {
+        Arrays.fill(stale, true);
         invalidate();
     }
 
-    private void buildEmoji() {
-        List<String> set = Emoji.set(emojiTab, prefs.getString(Prefs.RECENT, ""));
-        emojiPages = Math.max(1, (set.size() + PER_PAGE - 1) / PER_PAGE);
-        emojiPage = Math.min(emojiPage, emojiPages - 1);
-        float w = HALF / 5;
-        for (int i = 0; i < 10; i++) add(i / 5, 0, (i % 5) * w, w, TAB, Emoji.TABS[i]).arg = i;
-        for (int i = 0; i < PER_PAGE; i++) {
-            int at = emojiPage * PER_PAGE + i;
-            if (at >= set.size()) break;
-            int col = i % 10;
-            add(col / 5, 1 + i / 10, (col % 5) * w, w, CHAR, set.get(at)).arg = 1;
-        }
-        add(0, 4, 0, 1.5f, ABC, "ABC");
-        add(0, 4, 1.5f, 2.5f, SPACE, "");
-        add(0, 4, 4, 1.5f, PREV, "◀");
-        add(1, 4, 0, 1.5f, NEXT, "▶");
-        add(1, 4, 1.5f, 2, DEL, "⌫");
-        add(1, 4, 3.5f, 2, ENTER, "⏎");
-    }
-
-    private static String alternatives(String c) {
-        switch (c) {
-            case "a": return "áàäâãåæª";
-            case "e": return "éèëê€";
-            case "i": return "íìïî";
-            case "o": return "óòöôõøœº";
-            case "u": return "úüùû";
-            case "n": return "ñ";
-            case "c": return "ç";
-            case "s": return "ß";
-            case "y": return "ýÿ";
-            case ".": return "?!¿¡:…";
-            case ",": return ";'\"-";
-            case "?": return "¿";
-            case "!": return "¡";
-            case "1": return "!¹½";
-            case "2": return "@\"²";
-            case "3": return "#·³";
-            case "4": return "$€";
-            case "5": return "%";
-            case "6": return "&";
-            case "7": return "/";
-            case "8": return "(*";
-            case "9": return ")";
-            case "0": return "=°";
-            default: return "";
-        }
-    }
-
-    // ---- drawing ----
-
-    private boolean upper() { return page == P_LETTERS && (shift != 0 || shiftHeld); }
-
-    private String cased(String s) {
-        if (!upper() || s.length() != 1 || s.equals("ß") || s.equals("ª") || s.equals("º")) return s;
-        return s.toUpperCase(Locale.ROOT);
-    }
-
-    private static int alpha(int color, float a) { return (Math.round(255 * a) << 24) | (color & 0xFFFFFF); }
-
-    private void label(Canvas c, String s, float cx, float cy, float size, int color) {
-        text.setTextSize(size);
-        text.setColor(color);
-        c.drawText(s, cx, cy - (text.ascent() + text.descent()) / 2, text);
-    }
+    private static int fade(int color, float a) { return (Math.round((color >>> 24) * a) << 24) | (color & 0xFFFFFF); }
 
     @Override protected void onDraw(Canvas c) {
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        float a = Prefs.num(prefs, Prefs.OPACITY) / 100f;
-        int ink = dark ? 0xFFFFFFFF : 0xFF1B1F22;
-        int letter = dark ? 0x3A4146 : 0xFFFFFF, special = dark ? 0x23292D : 0xCDD4D9;
-        int accent = dark ? 0x2E8B80 : 0x7FD1C7;
-        float gap = unit * 0.035f, round = unit * 0.13f;
-        for (Key k : keys) {
-            boolean pressed = false;
-            for (Press p : presses) pressed |= !p.done && p.key == k;
-            boolean on = pressed || (k.code == SHIFT && (shift != 0 || shiftHeld))
-                    || (k.code == TAB && k.arg == emojiTab);
-            boolean plain = k.code == CHAR || k.code == SPACE;
-            fill.setColor(alpha(on ? accent : plain ? letter : special, on ? Math.max(a, 0.9f) : a));
-            c.drawRoundRect(k.r.left + gap, k.r.top + gap, k.r.right - gap, k.r.bottom - gap, round, round, fill);
-            boolean dim = (k.code == PREV && emojiPage == 0) || (k.code == NEXT && emojiPage >= emojiPages - 1);
-            float size = k.label.length() > 2 && k.code != CHAR && k.code != TAB ? 0.3f : 0.46f;
-            String s = k.code == CHAR ? cased(k.label) : k.code == SHIFT && shift == 2 ? "⇪" : k.label;
-            label(c, s, k.r.centerX(), k.r.centerY(), Math.min(unit, row) * size, dim ? alpha(ink, 0.3f) : ink);
-        }
-        for (Press p : presses) {
-            if (p.done || p.key.code != CHAR) continue;
-            int n = p.options == null ? 1 : p.options.length;
-            if (p.options == null) place(p, 1);
-            fill.setColor(alpha(special, 1));
-            c.drawRoundRect(p.popup, round, round, fill);
-            for (int i = 0; i < n; i++) {
-                float x = p.popup.left + i * unit;
-                if (p.options != null && i == p.pick) {
-                    fill.setColor(alpha(accent, 1));
-                    c.drawRoundRect(x, p.popup.top, x + unit, p.popup.bottom, round, round, fill);
+        if (unit <= 0) return;
+        int slot = keys.page == Keys.P_LETTERS ? (keys.upper() ? 1 : 0) : keys.page + 1;
+        if (c.isHardwareAccelerated()) {
+            RenderNode node = pictures[slot];
+            if (stale[slot] || !node.hasDisplayList()) {
+                node.setPosition(0, 0, getWidth(), getHeight());
+                RecordingCanvas to = node.beginRecording(getWidth(), getHeight());
+                try {
+                    drawPage(to);
+                } finally {
+                    node.endRecording();
                 }
-                String s = cased(p.options == null ? p.key.label : p.options[i]);
-                label(c, s, x + unit / 2, p.popup.centerY(), Math.min(unit, row) * 0.62f, ink);
+                stale[slot] = false;
             }
+            c.drawRenderNode(node);
+        } else {
+            drawPage(c);
+        }
+        drawShift(c);
+        long now = SystemClock.uptimeMillis();
+        boolean fading = false;
+        for (int i = 0; i < ghosts.length; i++) {
+            Ghost g = ghosts[i];
+            if (g.key == null) continue;
+            float a = 1 - (now - g.at) / FADE;
+            if (a <= 0) {
+                g.key = null;
+                continue;
+            }
+            fading = true;
+            drawPressed(c, g.key, g.text, a);
+            if (g.key.code == Keys.CHAR) drawBubble(c, g.key, g.text, Math.min(1, a * 2));
+        }
+        for (int i = 0; i < keys.presses.size(); i++) {
+            Keys.Press p = keys.presses.get(i);
+            if (p.lit && p.code != Keys.SHIFT) drawPressed(c, p.key, p.text(), 1);
+        }
+        for (int i = 0; i < keys.presses.size(); i++) {
+            Keys.Press p = keys.presses.get(i);
+            if (!p.lit || p.key.code != Keys.CHAR) continue;
+            if (p.options == null) drawBubble(c, p.key, p.text(), 1);
+            else drawOptions(c, p);
+        }
+        if (fading) postInvalidateOnAnimation();
+    }
+
+    private void drawPage(Canvas c) {
+        List<Keys.Key> all = keys.keys();
+        boolean upper = keys.upper();
+        for (int i = 0; i < all.size(); i++) {
+            Keys.Key k = all.get(i);
+            boolean on = (k.code == Keys.TAB && k.arg == keys.emojiTab)
+                    || (k.code == Keys.ENTER && enterIcon != Icons.RETURN);
+            int back = on ? accent : k.code == Keys.CHAR || k.code == Keys.SPACE ? letter : special;
+            boolean end = (k.code == Keys.PREV && keys.emojiPage == 0)
+                    || (k.code == Keys.NEXT && keys.emojiPage >= keys.emojiPages - 1);
+            if (k.code == Keys.SHIFT) continue;
+            drawBack(c, k, fade(back, opacity), true);
+            drawFace(c, k, upper ? k.upper : k.label, end ? 0.3f : k.code == Keys.SPACE ? 0.6f : 1, halo);
         }
     }
 
-    private void place(Press p, int n) {
-        float w = n * unit;
-        float x = Math.max(0, Math.min(p.key.r.centerX() - unit / 2, getWidth() - w));
-        p.popup.set(x, p.key.r.top - row * 1.1f, x + w, p.key.r.top - row * 0.1f);
+    private void drawShift(Canvas c) {
+        List<Keys.Key> all = keys.keys();
+        for (int i = 0; i < all.size(); i++) {
+            Keys.Key k = all.get(i);
+            if (k.code != Keys.SHIFT) continue;
+            boolean locked = keys.shift == 2;
+            // Locked is inverted, so it cannot be mistaken for one capital.
+            drawBack(c, k, locked ? ink : keys.upper() ? accent : fade(special, opacity), true);
+            Icons.draw(c, icon(k), k.cx(), k.cy(), Math.min(unit, row) * 0.5f, line, locked ? letter : ink,
+                    keys.upper() ? 0 : halo);
+        }
+    }
+
+    private void drawBack(Canvas c, Keys.Key k, int color, boolean edge) {
+        float gap = unit * 0.035f, round = unit * 0.14f;
+        fill.setColor(color);
+        c.drawRoundRect(k.l + gap, k.t + gap, k.r - gap, k.b - gap, round, round, fill);
+        if (!edge) return;
+        float w = Math.max(1, unit * 0.012f);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(w);
+        line.setColor(border);
+        c.drawRoundRect(k.l + gap + w / 2, k.t + gap + w / 2, k.r - gap - w / 2, k.b - gap - w / 2, round, round, line);
+    }
+
+    private void drawFace(Canvas c, Keys.Key k, String s, float a, int outline) {
+        float size = Math.min(unit, row);
+        int icon = icon(k);
+        if (icon >= 0) {
+            Icons.draw(c, icon, k.cx(), k.cy(), size * 0.5f, line, fade(ink, a), fade(outline, a));
+            return;
+        }
+        boolean word = k.code != Keys.CHAR && k.code != Keys.TAB;
+        drawText(c, s, k.cx(), k.cy(), size * (word ? 0.31f : 0.47f), word ? medium : normal, fade(ink, a),
+                k.arg == 1 || k.code == Keys.TAB ? 0 : fade(outline, a));
+    }
+
+    private int icon(Keys.Key k) {
+        switch (k.code) {
+            case Keys.SHIFT:
+                return keys.shift == 2 ? Icons.SHIFT_LOCK : keys.upper() ? Icons.SHIFT_ON : Icons.SHIFT;
+            case Keys.DEL: return Icons.DELETE;
+            case Keys.SPACE: return Icons.SPACE;
+            case Keys.ENTER: return enterIcon;
+            case Keys.EMOJI: return Icons.EMOJI;
+            case Keys.PREV: return Icons.LEFT;
+            case Keys.NEXT: return Icons.RIGHT;
+            default: return -1;
+        }
+    }
+
+    private void drawText(Canvas c, String s, float cx, float cy, float size, Typeface face, int color, int outline) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        float y = cy - (text.ascent() + text.descent()) / 2;
+        if (outline >>> 24 != 0) {
+            text.setStyle(Paint.Style.STROKE);
+            text.setStrokeWidth(size * 0.11f);
+            text.setColor(outline);
+            c.drawText(s, cx, y, text);
+            text.setStyle(Paint.Style.FILL);
+        }
+        text.setColor(color);
+        c.drawText(s, cx, y, text);
+    }
+
+    private void drawPressed(Canvas c, Keys.Key k, String s, float a) {
+        boolean lit = k.code == Keys.ENTER && enterIcon != Icons.RETURN;
+        drawBack(c, k, fade(lit ? accentPressed : accent, a), false);
+        drawFace(c, k, s, a, 0);
+    }
+
+    private void drawCard(Canvas c, float l, float t, float r, float b, float a) {
+        float round = unit * 0.16f, drop = unit * 0.03f;
+        fill.setColor(fade(0x40000000, a));
+        c.drawRoundRect(l - drop / 2, t + drop, r + drop / 2, b + drop, round, round, fill);
+        fill.setColor(fade(bubble, a));
+        c.drawRoundRect(l, t, r, b, round, round, fill);
+    }
+
+    private void drawBubble(Canvas c, Keys.Key k, String s, float a) {
+        float half = unit * 0.56f;
+        float cx = Math.max(half, Math.min(k.cx(), getWidth() - half));
+        float t = k.t - row * 1.14f, b = k.t - row * 0.06f;
+        drawCard(c, cx - half, t, cx + half, b, a);
+        drawText(c, s, cx, (t + b) / 2, Math.min(unit, row) * 0.68f, normal, fade(ink, a), 0);
+    }
+
+    private void drawOptions(Canvas c, Keys.Press p) {
+        float t = p.key.t - row * 1.14f, b = p.key.t - row * 0.06f, in = unit * 0.06f;
+        drawCard(c, p.popup, t, p.popup + p.options.length * unit, b, 1);
+        for (int i = 0; i < p.options.length; i++) {
+            float x = p.popup + p.column(i) * unit;
+            if (i == p.pick) {
+                fill.setColor(accent);
+                c.drawRoundRect(x + in, t + in, x + unit - in, b - in, unit * 0.12f, unit * 0.12f, fill);
+            }
+            drawText(c, p.options[i], x + unit / 2, (t + b) / 2, Math.min(unit, row) * 0.58f, normal, ink, 0);
+        }
+    }
+
+    // ---- Keys.Ui ----
+
+    @Override public void timer(Keys.Press p, long at) {
+        timers.removeMessages(0, p);
+        timers.sendMessageAtTime(timers.obtainMessage(0, p), at);
+    }
+
+    @Override public void cancelTimer(Keys.Press p) { timers.removeMessages(0, p); }
+
+    @Override public void changed() { invalidate(); }
+
+    @Override public void pageTurned() {
+        stale[Keys.P_EMOJI + 1] = true;
+        for (int i = 0; i < ghosts.length; i++) ghosts[i].key = null;
+    }
+
+    @Override public void fade(Keys.Key k, String s) {
+        if (k.code == Keys.SHIFT || !ValueAnimator.areAnimatorsEnabled()) return;
+        Ghost g = ghosts[nextGhost];
+        nextGhost = (nextGhost + 1) % ghosts.length;
+        g.key = k;
+        g.text = s;
+        g.at = SystemClock.uptimeMillis();
+    }
+
+    @Override public String[] emoji(int tab) { return tab == 0 ? recent.toArray(new String[0]) : Emoji.set(tab); }
+
+    @Override public void remember(String e) {
+        recent.remove(e);
+        recent.add(0, e);
+        if (recent.size() > Keys.PER_PAGE) recent.remove(Keys.PER_PAGE);
+        prefs.edit().putString(Prefs.RECENT, String.join(" ", recent)).apply();
     }
 
     // ---- touch ----
 
-    private Key nearest(float x, float y) {
-        int side = x < getWidth() / 2f ? 0 : 1;
-        Key best = null;
-        float min = Float.MAX_VALUE;
-        for (Key k : keys) {
-            if (k.side != side) continue;
-            float dx = Math.max(0, Math.max(k.r.left - x, x - k.r.right));
-            float dy = Math.max(0, Math.max(k.r.top - y, y - k.r.bottom));
-            float d = dx * dx + dy * dy;
-            if (d < min) {
-                min = d;
-                best = k;
-            }
-        }
-        return best;
-    }
-
-    private Press find(int id) {
-        for (Press p : presses) if (p.id == id) return p;
-        return null;
-    }
-
     @Override public boolean onTouchEvent(MotionEvent e) {
         int i = e.getActionIndex();
+        long t = e.getEventTime();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                cancelAll();
-                down(e.getPointerId(i), e.getX(i), e.getY(i));
+                requestUnbufferedDispatch(e);
+                keys.cancelAll();
+                keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
-                down(e.getPointerId(i), e.getX(i), e.getY(i));
+                keys.down(e.getPointerId(i), e.getX(i), e.getY(i), t);
                 break;
             case MotionEvent.ACTION_MOVE:
-                for (int n = 0; n < e.getPointerCount(); n++) {
-                    Press p = find(e.getPointerId(n));
-                    if (p != null && !p.done) move(p, e.getX(n), e.getY(n));
-                }
+                for (int n = 0; n < e.getPointerCount(); n++) keys.move(e.getPointerId(n), e.getX(n), e.getY(n), t);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
-                Press p = find(e.getPointerId(i));
-                if (p != null) {
-                    release(p);
-                    presses.remove(p);
-                }
+                keys.up(e.getPointerId(i), e.getX(i), e.getY(i), t, (e.getFlags() & MotionEvent.FLAG_CANCELED) != 0);
                 break;
             case MotionEvent.ACTION_CANCEL:
-                cancelAll();
+                keys.cancelAll();
                 break;
         }
-        invalidate();
         return true;
-    }
-
-    private void down(int id, float x, float y) {
-        // Fast typing overlaps the thumbs: finish the earlier key first so letters keep their order.
-        for (Press p : presses) if (p.key.code != SHIFT && p.key.code != DEL) release(p);
-        Key k = nearest(x, y);
-        if (k == null) return;
-        Press p = new Press();
-        p.id = id;
-        p.key = k;
-        p.x = x;
-        presses.add(p);
-        if (k.code == SHIFT) {
-            shiftHeld = true;
-            shiftUsed = false;
-        } else if (k.code == DEL) {
-            ime.backspace();
-            p.timer = new Runnable() {
-                @Override public void run() {
-                    ime.backspace();
-                    handler.postDelayed(this, REPEAT);
-                }
-            };
-            handler.postDelayed(p.timer, LONG_PRESS);
-        } else {
-            startLongPress(p);
-        }
-    }
-
-    private void startLongPress(Press p) {
-        if (p.timer != null) handler.removeCallbacks(p.timer);
-        p.timer = () -> longPress(p);
-        handler.postDelayed(p.timer, LONG_PRESS);
-    }
-
-    private void longPress(Press p) {
-        if (p.done) return;
-        if (p.key.code == CHAR && !p.key.alts.isEmpty()) {
-            p.options = p.key.alts.split("");
-            place(p, p.options.length);
-            p.pick = option(p, p.x);
-        } else if (p.key.code == EMOJI) {
-            p.done = true;
-            ime.pickKeyboard();
-        } else if (p.key.code == SYM) {
-            p.done = true;
-            ime.openSettings();
-        }
-        invalidate();
-    }
-
-    private int option(Press p, float x) {
-        return Math.max(0, Math.min(p.options.length - 1, (int) Math.floor((x - p.popup.left) / unit)));
-    }
-
-    private void move(Press p, float x, float y) {
-        if (p.options != null) {
-            p.pick = option(p, x);
-        } else if (p.key.code == SPACE) {
-            if (!p.sliding && Math.abs(x - p.x) > unit * 0.4f) {
-                p.sliding = true;
-                p.slideX = x;
-            }
-            float step = unit * 0.25f;
-            while (p.sliding && Math.abs(x - p.slideX) >= step) {
-                int dir = x < p.slideX ? -1 : 1;
-                ime.moveCursor(dir);
-                p.slideX += dir * step;
-            }
-        } else if (p.key.code == CHAR) {
-            float slop = unit * 0.3f;
-            RectF r = p.key.r;
-            if (x < r.left - slop || x > r.right + slop || y < r.top - slop || y > r.bottom + slop) {
-                Key k = nearest(x, y);
-                if (k != null && k != p.key && k.code == CHAR && k.side == p.key.side) {
-                    p.key = k;
-                    startLongPress(p);
-                }
-            }
-            p.x = x;
-        }
-    }
-
-    private void release(Press p) {
-        if (p.timer != null) handler.removeCallbacks(p.timer);
-        if (p.done) return;
-        p.done = true;
-        Key k = p.key;
-        switch (k.code) {
-            case CHAR:
-                ime.type(cased(p.options == null ? k.label : p.options[p.pick]));
-                if (page == P_EMOJI) remember(k.label);
-                if (shiftHeld) shiftUsed = true;
-                else if (shift == 1) shift = 0;
-                break;
-            case SHIFT:
-                shiftHeld = false;
-                long now = SystemClock.uptimeMillis();
-                if (shiftUsed || shift == 2) shift = 0;
-                else if (now - lastShiftTap < DOUBLE_TAP) shift = 2;
-                else shift = shift == 0 ? 1 : 0;
-                lastShiftTap = shiftUsed ? 0 : now;
-                break;
-            case SPACE: if (!p.sliding) ime.type(" "); break;
-            case ENTER: ime.enter(); break;
-            case SYM: show(P_SYM); break;
-            case SYM2: show(page == P_SYM ? P_SYM2 : P_SYM); break;
-            case ABC: show(P_LETTERS); break;
-            case EMOJI: show(P_EMOJI); break;
-            case TAB: emojiTab = k.arg; emojiPage = 0; build(); break;
-            case PREV: if (emojiPage > 0) emojiPage--; build(); break;
-            case NEXT: if (emojiPage < emojiPages - 1) emojiPage++; build(); break;
-        }
-    }
-
-    private void show(int to) {
-        page = to;
-        if (shift == 1) shift = 0;
-        build();
-    }
-
-    private void remember(String e) {
-        List<String> all = new ArrayList<>(Arrays.asList(prefs.getString(Prefs.RECENT, "").split(" ")));
-        all.remove("");
-        all.remove(e);
-        all.add(0, e);
-        prefs.edit().putString(Prefs.RECENT, String.join(" ", all.subList(0, Math.min(PER_PAGE, all.size())))).apply();
-    }
-
-    void cancelAll() {
-        for (Press p : presses) if (p.timer != null) handler.removeCallbacks(p.timer);
-        presses.clear();
-        shiftHeld = false;
-        invalidate();
     }
 }
